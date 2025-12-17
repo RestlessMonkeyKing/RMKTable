@@ -1,108 +1,414 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>Restless Monkey King</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <style>
-    :root {
-      --bg-1: #0f1220;
-      --bg-2: #0a0d18;
-      --text: #e8ecf1;
-      --muted: #a7b0c0;
-      --accent-1: #7c4dff;
-      --accent-2: #35c3f0;
-      --accent-3: #ff6b6b;
-      --card: rgba(255, 255, 255, 0.08);
-      --card-stroke: rgba(255, 255, 255, 0.12);
-      --blur: 18px;
-      --radius: 18px;
-      --shadow: 0 30px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.05);
-    }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RMK Timetable</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+        }
 
-    html, body {
-      height: 100%;
-      background: radial-gradient(1200px 800px at 20% -10%, var(--bg-1), var(--bg-2));
-      color: var(--text);
-      font-family: system-ui, sans-serif;
-      margin: 0;
-    }
+        /* Glassmorphism utilities */
+        .glass {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
 
-    .scene {
-      min-height: 100dvh;
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      position: relative;
-      padding: 8vmin 4vmin;
-    }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
 
-    .orb {
-      position: absolute;
-      filter: blur(60px);
-      opacity: 0.5;
-      mix-blend-mode: screen;
-    }
-    .orb--a { width: 40vmax; height: 40vmax; background: radial-gradient(circle, #8f6cf8, transparent 60%); top: -10%; left: -12%; animation: floatA 16s ease-in-out infinite alternate; }
-    .orb--b { width: 36vmax; height: 36vmax; background: radial-gradient(circle, #3ed5ff, transparent 60%); bottom: -8%; right: -10%; animation: floatB 18s ease-in-out infinite alternate; }
-    .orb--c { width: 28vmax; height: 28vmax; background: radial-gradient(circle, #ff7b9b, transparent 60%); top: 40%; left: 68%; animation: floatC 20s ease-in-out infinite alternate; }
+        /* Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
-    @keyframes floatA { to { transform: translate(40px,-20px) scale(1.08); } }
-    @keyframes floatB { to { transform: translate(-30px,30px) scale(1.06); } }
-    @keyframes floatC { to { transform: translate(-20px,-40px) scale(1.05); } }
+        .animate-enter {
+            animation: fadeInUp 0.5s ease-out forwards;
+            opacity: 0;
+        }
 
-    .card {
-      width: min(880px, 92vw);
-      border-radius: var(--radius);
-      background: linear-gradient(180deg, var(--card), transparent 120%);
-      border: 1px solid var(--card-stroke);
-      box-shadow: var(--shadow);
-      backdrop-filter: blur(var(--blur)) saturate(120%);
-      -webkit-backdrop-filter: blur(var(--blur)) saturate(120%);
-      position: relative;
-      overflow: hidden;
-      padding: 40px;
-      text-align: center;
-    }
-
-    .card h1 {
-      font-size: clamp(28px, 5vw, 48px);
-      margin: 0 0 20px;
-      background: linear-gradient(90deg, var(--accent-1), var(--accent-2), var(--accent-3));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      animation: shimmer 6s linear infinite;
-    }
-
-    @keyframes shimmer {
-      0% { background-position: -200% 0; }
-      100% { background-position: 200% 0; }
-    }
-
-    .card p {
-      font-size: clamp(16px, 2.5vw, 20px);
-      color: var(--muted);
-      margin: 0;
-      animation: fadeIn 3s ease forwards;
-      opacity: 0;
-    }
-
-    @keyframes fadeIn {
-      to { opacity: 1; }
-    }
-  </style>
+        /* Stagger delays for list items (up to 10 items) */
+        .delay-100 { animation-delay: 0.1s; }
+        .delay-200 { animation-delay: 0.2s; }
+        .delay-300 { animation-delay: 0.3s; }
+        .delay-400 { animation-delay: 0.4s; }
+        .delay-500 { animation-delay: 0.5s; }
+        .delay-600 { animation-delay: 0.6s; }
+        .delay-700 { animation-delay: 0.7s; }
+        .delay-800 { animation-delay: 0.8s; }
+        
+        .bell-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .bell-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+    </style>
 </head>
-<body>
-  <main class="scene">
-    <div class="orb orb--a"></div>
-    <div class="orb orb--b"></div>
-    <div class="orb orb--c"></div>
+<body class="min-h-screen text-slate-800 flex flex-col">
 
-    <section class="card">
-      <h1>Restless Monkey King</h1>
-      <p>Timetable coming soon</p>
-    </section>
-  </main>
+    <!-- Navbar -->
+    <nav class="sticky top-0 z-50 glass shadow-sm">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center gap-2">
+                    <div class="bg-blue-600 text-white p-1.5 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                    <span class="font-bold text-xl tracking-tight text-slate-800">RMK Table</span>
+                </div>
+                <button id="logoutBtn" class="hidden text-sm font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-2 rounded-md hover:bg-red-50">
+                    Sign Out
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-3xl mx-auto w-full p-4 sm:p-6 lg:p-8">
+        
+        <!-- Login View -->
+        <div id="loginView" class="hidden h-[80vh] flex items-center justify-center animate-enter">
+            <div class="glass w-full max-w-md p-8 rounded-2xl shadow-xl text-center border-t-4 border-blue-500">
+                <div class="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6 text-4xl shadow-inner">
+                    👋
+                </div>
+                <h2 class="text-3xl font-bold mb-3 text-slate-900">Welcome Back</h2>
+                <p class="text-slate-500 mb-8 leading-relaxed">Connect with your Student Portal to access your real-time schedule and daily updates.</p>
+                
+                <button id="loginBtn" class="group w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-300 shadow-lg hover:shadow-blue-500/30 flex items-center justify-center gap-3">
+                    <span>Login with Student Portal</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transition-transform group-hover:translate-x-1" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+                <p class="mt-6 text-xs text-slate-400">Secure connection via SBHS OAuth</p>
+            </div>
+        </div>
+
+        <!-- Loading View -->
+        <div id="loadingView" class="hidden h-[60vh] flex flex-col items-center justify-center">
+            <div class="relative w-16 h-16 mb-4">
+                <div class="absolute inset-0 border-4 border-blue-100 rounded-full"></div>
+                <div class="absolute inset-0 border-4 border-blue-500 rounded-full border-t-transparent animate-spin"></div>
+            </div>
+            <p class="text-slate-500 font-medium animate-pulse">Syncing with school servers...</p>
+        </div>
+
+        <!-- Error View -->
+        <div id="errorView" class="hidden animate-enter">
+            <div class="bg-red-50 border border-red-200 rounded-xl p-6 flex items-start gap-4">
+                <div class="bg-red-100 p-2 rounded-full text-red-600 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-red-800">Connection Failed</h3>
+                    <p id="errorMessage" class="text-red-600 mt-1">We couldn't load your timetable.</p>
+                    <button onclick="logout()" class="mt-4 text-sm font-semibold text-red-700 underline hover:text-red-800">Try logging in again</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Timetable View -->
+        <div id="timetableView" class="hidden space-y-6">
+            
+            <!-- Header Card -->
+            <div class="glass rounded-2xl p-6 shadow-lg animate-enter">
+                <div class="flex flex-col sm:flex-row justify-between sm:items-end gap-4">
+                    <div>
+                        <div class="flex items-center gap-3 mb-1">
+                            <span id="weekTypeBadge" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide">Week A</span>
+                            <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                            <span class="text-xs text-slate-400 font-medium">Live</span>
+                        </div>
+                        <h2 id="dayName" class="text-4xl font-bold text-slate-800 tracking-tight">Today</h2>
+                        <p id="dateDisplay" class="text-slate-500 font-medium mt-1 text-lg">Date</p>
+                    </div>
+                    
+                    <!-- Weather or simple greeting could go here, for now keeping it clean -->
+                </div>
+                
+                <!-- Notifications Area -->
+                <div id="variationsContainer" class="mt-6 hidden animate-enter delay-100">
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                        <div class="flex items-center gap-2 mb-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-600" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
+                            </svg>
+                            <h3 class="font-bold text-amber-800">Daily Notices</h3>
+                        </div>
+                        <ul id="variationsList" class="space-y-1 text-sm text-amber-900/80 ml-7 list-disc"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Schedule List -->
+            <div id="scheduleContainer" class="space-y-3 pb-10">
+                <!-- Items injected here -->
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- CONFIGURATION ---
+        const CLIENT_ID = "01kcnm4rq4ecws7z513c8r7wm1"; 
+        const REDIRECT_URI = "https://restlessmonkeyking.github.io/RMKTable/"; 
+        const AUTH_ENDPOINT = "https://auth.sbhs.net.au/authorize";
+        const API_BASE = "https://student.sbhs.net.au/api";
+        const SCOPES = "all-ro";
+
+        // --- APP STATE ---
+        const views = {
+            login: document.getElementById('loginView'),
+            loading: document.getElementById('loadingView'),
+            timetable: document.getElementById('timetableView'),
+            error: document.getElementById('errorView')
+        };
+
+        // --- INITIALIZATION ---
+        window.onload = function() {
+            handleAuthCallback();
+        };
+
+        // --- AUTHENTICATION ---
+        function handleAuthCallback() {
+            const hash = window.location.hash.substring(1);
+            const params = new URLSearchParams(hash);
+            const accessToken = params.get('access_token');
+
+            if (accessToken) {
+                localStorage.setItem('sbhs_token', accessToken);
+                window.history.replaceState({}, document.title, window.location.pathname);
+                fetchTimetable();
+            } else {
+                const savedToken = localStorage.getItem('sbhs_token');
+                if (savedToken) {
+                    fetchTimetable();
+                } else {
+                    showView('login');
+                }
+            }
+        }
+
+        function login() {
+            const authUrl = `${AUTH_ENDPOINT}?client_id=${encodeURIComponent(CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}`;
+            window.location.href = authUrl;
+        }
+
+        function logout() {
+            localStorage.removeItem('sbhs_token');
+            location.reload();
+        }
+
+        document.getElementById('loginBtn').addEventListener('click', login);
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+
+        // --- API & DATA ---
+        async function fetchTimetable() {
+            showView('loading');
+            document.getElementById('logoutBtn').classList.remove('hidden');
+
+            const token = localStorage.getItem('sbhs_token');
+            
+            try {
+                // Fetch Day Timetable
+                const response = await fetch(`${API_BASE}/timetable/daytimetable.json`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.status === 401) throw new Error("Unauthorized");
+                if (!response.ok) throw new Error("Failed to fetch data");
+
+                const data = await response.json();
+                renderTimetable(data);
+
+            } catch (err) {
+                console.error(err);
+                if (err.message === "Unauthorized") {
+                    logout();
+                } else {
+                    showError("Could not load timetable. The API might be down or your session expired.");
+                    showView('error');
+                }
+            }
+        }
+
+        // --- RENDERING ---
+        function renderTimetable(data) {
+            showView('timetable');
+
+            // 1. Header Info
+            document.getElementById('dayName').textContent = data.timetable.dayname || "No School";
+            document.getElementById('dateDisplay').textContent = new Date(data.date).toLocaleDateString('en-AU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            
+            // 2. Variations
+            const variations = data.roomVariations || {};
+            const classVariations = data.classVariations || {};
+            const varList = document.getElementById('variationsList');
+            const varContainer = document.getElementById('variationsContainer');
+            
+            varList.innerHTML = '';
+            let hasVariations = false;
+
+            for (const key in variations) {
+                hasVariations = true;
+                const v = variations[key];
+                const li = document.createElement('li');
+                li.innerHTML = `Period <b>${v.period}</b>: Room moved to <span class="font-bold text-amber-700">${v.roomTo}</span>`;
+                varList.appendChild(li);
+            }
+
+            for (const key in classVariations) {
+                hasVariations = true;
+                const v = classVariations[key];
+                const li = document.createElement('li');
+                li.innerHTML = `Period <b>${v.period}</b>: ${v.type === 'nocover' ? 'Class Cancelled / No Teacher' : 'Cover by <b>' + v.casualSurname + '</b>'}`;
+                varList.appendChild(li);
+            }
+
+            if (hasVariations) {
+                varContainer.classList.remove('hidden');
+            } else {
+                varContainer.classList.add('hidden');
+            }
+
+            // 3. Build Schedule
+            const container = document.getElementById('scheduleContainer');
+            container.innerHTML = '';
+            
+            const bells = data.bells || [];
+            const periodsData = data.timetable.timetable.periods || {};
+            const subjectsData = data.timetable.subjects || {};
+
+            bells.forEach((bell, index) => {
+                const bellDiv = document.createElement('div');
+                // Stagger animation delay based on index
+                const delayClass = index < 8 ? `delay-${(index + 2) * 100}` : '';
+                
+                bellDiv.className = `bell-card glass p-5 rounded-xl flex items-center gap-5 animate-enter ${delayClass} relative overflow-hidden`;
+
+                // Logic to identify Bell Type
+                const isPeriod = !isNaN(bell.bell) || bell.bell === "Roll Call" || bell.bell.startsWith("P");
+                const isBreak = bell.bell.toLowerCase().includes("recess") || bell.bell.toLowerCase().includes("lunch");
+                
+                // Color Sidebar
+                let sideColor = "bg-slate-300"; // Default
+                if (isBreak) sideColor = "bg-emerald-400";
+                if (isPeriod) sideColor = "bg-blue-500";
+
+                // Content Defaults
+                let title = bell.bellDisplay || bell.bell;
+                let teacher = "";
+                let room = "";
+                let teacherName = "";
+
+                // Fetch Detailed Class Info
+                const periodInfo = periodsData[bell.bell];
+                if (periodInfo) {
+                    room = periodInfo.room;
+                    const subjectKey = periodInfo.year + periodInfo.title;
+                    const subjectInfo = subjectsData[subjectKey];
+
+                    if (subjectInfo) {
+                        title = subjectInfo.title || subjectInfo.subject;
+                        teacher = subjectInfo.teacher;
+                        teacherName = subjectInfo.fullTeacher || "";
+                        if (subjectInfo.colour) {
+                            sideColor = `bg-[#${subjectInfo.colour}]`; // Use API color if available
+                            // If API color is hex code without hash, add it manually in logic above or via style
+                            bellDiv.style.borderLeft = `4px solid #${subjectInfo.colour}`;
+                        }
+                    } else {
+                        title = periodInfo.title;
+                        teacher = periodInfo.teacher;
+                    }
+                } else {
+                     // Manual border for non-class items since we aren't setting style.borderLeft above
+                     bellDiv.classList.add(`border-l-4`, isBreak ? 'border-emerald-400' : (isPeriod ? 'border-blue-500' : 'border-slate-300'));
+                }
+
+                // If specific API color was used, we used inline style. 
+                // If not, we rely on the class added in the else block above or we can unify.
+                // Let's unify:
+                if (!periodInfo || !subjectsData[periodInfo.year + periodInfo.title]?.colour) {
+                     // No specific color? Use tailwind classes
+                } else {
+                    // Has specific color? Remove the border class logic and trust the inline style 
+                    // (Note: The previous block set style.borderLeft if color exists)
+                }
+
+                // HTML Construction
+                bellDiv.innerHTML = `
+                    <div class="flex flex-col items-center justify-center w-16 shrink-0">
+                        <span class="text-lg font-bold text-slate-700 leading-none">${bell.time}</span>
+                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Start</span>
+                    </div>
+                    
+                    <div class="w-px h-10 bg-slate-200"></div>
+
+                    <div class="flex-grow min-w-0">
+                        <h3 class="font-bold text-lg text-slate-800 truncate">${title}</h3>
+                        ${teacher ? `<p class="text-sm text-slate-500 flex items-center gap-1">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                            ${teacherName || teacher}
+                        </p>` : ''}
+                        ${isBreak ? `<p class="text-sm text-emerald-600 font-medium">Break Time 🥪</p>` : ''}
+                    </div>
+
+                    ${room ? `
+                    <div class="shrink-0">
+                        <span class="inline-flex items-center justify-center px-3 py-1 bg-slate-100 text-slate-600 text-sm font-bold rounded-lg border border-slate-200">
+                            ${room}
+                        </span>
+                    </div>` : ''}
+                `;
+
+                container.appendChild(bellDiv);
+            });
+        }
+
+        function showView(viewName) {
+            Object.values(views).forEach(el => el.classList.add('hidden'));
+            if(views[viewName]) views[viewName].classList.remove('hidden');
+        }
+
+        function showError(msg) {
+            document.getElementById('errorMessage').textContent = msg;
+        }
+    </script>
 </body>
 </html>
