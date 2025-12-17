@@ -113,7 +113,7 @@
                         <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
                     </svg>
                 </button>
-                <p class="mt-6 text-xs text-slate-400">Secure connection via SBHS OAuth</p>
+                <p class="mt-6 text-xs text-slate-400">Secure PKCE Authorization</p>
             </div>
         </div>
 
@@ -123,7 +123,7 @@
                 <div class="absolute inset-0 border-4 border-blue-100 rounded-full"></div>
                 <div class="absolute inset-0 border-4 border-blue-500 rounded-full border-t-transparent animate-spin"></div>
             </div>
-            <p class="text-slate-500 font-medium animate-pulse">Syncing with school servers...</p>
+            <p id="loadingText" class="text-slate-500 font-medium animate-pulse">Syncing with school servers...</p>
         </div>
 
         <!-- Error View -->
@@ -157,8 +157,6 @@
                         <h2 id="dayName" class="text-4xl font-bold text-slate-800 tracking-tight">Today</h2>
                         <p id="dateDisplay" class="text-slate-500 font-medium mt-1 text-lg">Date</p>
                     </div>
-                    
-                    <!-- Weather or simple greeting could go here, for now keeping it clean -->
                 </div>
                 
                 <!-- Notifications Area -->
@@ -188,6 +186,7 @@
         const CLIENT_ID = "01kcnm4rq4ecws7z513c8r7wm1"; 
         const REDIRECT_URI = "https://restlessmonkeyking.github.io/RMKTable/"; 
         const AUTH_ENDPOINT = "https://auth.sbhs.net.au/authorize";
+        const TOKEN_ENDPOINT = "https://auth.sbhs.net.au/token";
         const API_BASE = "https://student.sbhs.net.au/api";
         const SCOPES = "all-ro";
 
@@ -204,18 +203,35 @@
             handleAuthCallback();
         };
 
-        // --- AUTHENTICATION ---
-        function handleAuthCallback() {
-            const hash = window.location.hash.substring(1);
-            const params = new URLSearchParams(hash);
-            const accessToken = params.get('access_token');
+        // --- AUTHENTICATION (PKCE FLOW) ---
+        
+        async function handleAuthCallback() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('code');
+            const state = params.get('state');
 
-            if (accessToken) {
-                localStorage.setItem('sbhs_token', accessToken);
+            // 1. If we have a code, we are coming back from login
+            if (code && state) {
+                showView('loading');
+                document.getElementById('loadingText').textContent = "Finalizing secure login...";
+                
+                // Verify State
+                const storedState = localStorage.getItem('pkce_state');
+                if (state !== storedState) {
+                    showError("Security Error: State mismatch. Please try logging in again.");
+                    showView('error');
+                    return;
+                }
+
+                // Exchange Code for Token
+                await exchangeCodeForToken(code);
+                
+                // Clean URL
                 window.history.replaceState({}, document.title, window.location.pathname);
-                fetchTimetable();
-            } else {
-                const savedToken = localStorage.getItem('sbhs_token');
+            } 
+            // 2. Check if we already have a saved token
+            else {
+                const savedToken = localStorage.getItem('sbhs_access_token');
                 if (savedToken) {
                     fetchTimetable();
                 } else {
@@ -224,25 +240,126 @@
             }
         }
 
-        function login() {
-            const authUrl = `${AUTH_ENDPOINT}?client_id=${encodeURIComponent(CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}`;
-            window.location.href = authUrl;
+        async function login() {
+            // Generate PKCE values
+            const codeVerifier = generateRandomString(128);
+            const codeChallenge = await generateCodeChallenge(codeVerifier);
+            const state = generateRandomString(32);
+
+            // Store for verification later
+            localStorage.setItem('pkce_code_verifier', codeVerifier);
+            localStorage.setItem('pkce_state', state);
+
+            // Construct Authorization URL
+            const args = new URLSearchParams({
+                response_type: 'code',
+                client_id: CLIENT_ID,
+                redirect_uri: REDIRECT_URI,
+                scope: SCOPES,
+                state: state,
+                code_challenge: codeChallenge,
+                code_challenge_method: 'S256'
+            });
+
+            window.location.href = `${AUTH_ENDPOINT}?${args}`;
+        }
+
+        async function exchangeCodeForToken(code) {
+            const codeVerifier = localStorage.getItem('pkce_code_verifier');
+            
+            try {
+                const response = await fetch(TOKEN_ENDPOINT, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: new URLSearchParams({
+                        grant_type: 'authorization_code',
+                        code: code,
+                        redirect_uri: REDIRECT_URI,
+                        client_id: CLIENT_ID,
+                        code_verifier: codeVerifier
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    console.error('Token Error:', errorBody);
+                    throw new Error('Failed to exchange code for token');
+                }
+
+                const data = await response.json();
+                
+                // Save Tokens
+                localStorage.setItem('sbhs_access_token', data.access_token);
+                if (data.refresh_token) {
+                    localStorage.setItem('sbhs_refresh_token', data.refresh_token);
+                }
+                
+                // Cleanup PKCE storage
+                localStorage.removeItem('pkce_code_verifier');
+                localStorage.removeItem('pkce_state');
+
+                fetchTimetable();
+
+            } catch (err) {
+                console.error(err);
+                showError("Login failed. Please try again.");
+                showView('error');
+            }
         }
 
         function logout() {
-            localStorage.removeItem('sbhs_token');
+            localStorage.removeItem('sbhs_access_token');
+            localStorage.removeItem('sbhs_refresh_token');
+            localStorage.removeItem('pkce_code_verifier');
+            localStorage.removeItem('pkce_state');
             location.reload();
         }
 
         document.getElementById('loginBtn').addEventListener('click', login);
         document.getElementById('logoutBtn').addEventListener('click', logout);
 
+        // --- PKCE CRYPTO HELPERS ---
+
+        function generateRandomString(length) {
+            const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+            let result = '';
+            const values = new Uint8Array(length);
+            crypto.getRandomValues(values);
+            for (let i = 0; i < length; i++) {
+                result += charset[values[i] % charset.length];
+            }
+            return result;
+        }
+
+        async function generateCodeChallenge(codeVerifier) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(codeVerifier);
+            const digest = await crypto.subtle.digest('SHA-256', data);
+            return base64UrlEncode(digest);
+        }
+
+        function base64UrlEncode(arrayBuffer) {
+            const bytes = new Uint8Array(arrayBuffer);
+            let binary = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            const base64 = btoa(binary);
+            return base64
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=+$/, '');
+        }
+
         // --- API & DATA ---
+
         async function fetchTimetable() {
             showView('loading');
             document.getElementById('logoutBtn').classList.remove('hidden');
 
-            const token = localStorage.getItem('sbhs_token');
+            const token = localStorage.getItem('sbhs_access_token');
             
             try {
                 // Fetch Day Timetable
@@ -250,7 +367,10 @@
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
-                if (response.status === 401) throw new Error("Unauthorized");
+                if (response.status === 401) {
+                    // Try to refresh token here if we had logic, for now just logout
+                    throw new Error("Unauthorized");
+                }
                 if (!response.ok) throw new Error("Failed to fetch data");
 
                 const data = await response.json();
@@ -267,7 +387,7 @@
             }
         }
 
-        // --- RENDERING ---
+        // --- RENDERING (Modern & Smooth) ---
         function renderTimetable(data) {
             showView('timetable');
 
@@ -325,16 +445,12 @@
                 const isPeriod = !isNaN(bell.bell) || bell.bell === "Roll Call" || bell.bell.startsWith("P");
                 const isBreak = bell.bell.toLowerCase().includes("recess") || bell.bell.toLowerCase().includes("lunch");
                 
-                // Color Sidebar
-                let sideColor = "bg-slate-300"; // Default
-                if (isBreak) sideColor = "bg-emerald-400";
-                if (isPeriod) sideColor = "bg-blue-500";
-
                 // Content Defaults
                 let title = bell.bellDisplay || bell.bell;
                 let teacher = "";
                 let room = "";
                 let teacherName = "";
+                let colorBar = ""; // Will hold the style string for the color bar
 
                 // Fetch Detailed Class Info
                 const periodInfo = periodsData[bell.bell];
@@ -348,32 +464,27 @@
                         teacher = subjectInfo.teacher;
                         teacherName = subjectInfo.fullTeacher || "";
                         if (subjectInfo.colour) {
-                            sideColor = `bg-[#${subjectInfo.colour}]`; // Use API color if available
-                            // If API color is hex code without hash, add it manually in logic above or via style
-                            bellDiv.style.borderLeft = `4px solid #${subjectInfo.colour}`;
+                            colorBar = `background-color: #${subjectInfo.colour};`;
                         }
                     } else {
                         title = periodInfo.title;
                         teacher = periodInfo.teacher;
                     }
-                } else {
-                     // Manual border for non-class items since we aren't setting style.borderLeft above
-                     bellDiv.classList.add(`border-l-4`, isBreak ? 'border-emerald-400' : (isPeriod ? 'border-blue-500' : 'border-slate-300'));
                 }
 
-                // If specific API color was used, we used inline style. 
-                // If not, we rely on the class added in the else block above or we can unify.
-                // Let's unify:
-                if (!periodInfo || !subjectsData[periodInfo.year + periodInfo.title]?.colour) {
-                     // No specific color? Use tailwind classes
-                } else {
-                    // Has specific color? Remove the border class logic and trust the inline style 
-                    // (Note: The previous block set style.borderLeft if color exists)
+                // Fallback colors if no subject color
+                if (!colorBar) {
+                    if (isBreak) colorBar = `background-color: #34d399;`; // Green
+                    else if (isPeriod) colorBar = `background-color: #3b82f6;`; // Blue
+                    else colorBar = `background-color: #cbd5e1;`; // Gray
                 }
 
                 // HTML Construction
                 bellDiv.innerHTML = `
-                    <div class="flex flex-col items-center justify-center w-16 shrink-0">
+                    <!-- Color Bar indicator -->
+                    <div style="${colorBar}" class="absolute left-0 top-0 bottom-0 w-1.5"></div>
+
+                    <div class="flex flex-col items-center justify-center w-16 shrink-0 ml-2">
                         <span class="text-lg font-bold text-slate-700 leading-none">${bell.time}</span>
                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Start</span>
                     </div>
